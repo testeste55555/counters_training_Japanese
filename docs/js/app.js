@@ -1,7 +1,7 @@
     (() => {
       "use strict";
 
-      const { counterData } = window.CounterTrainingData;
+      const { counterData, readingsFor, timeOptions } = window.CounterTrainingData;
       const { drawBalanced: drawFromBag, makeRemainingPlan, reset: resetRandomizer } = window.CounterTrainingRandomizer;
 
       const counterKeys = Object.keys(counterData);
@@ -12,6 +12,7 @@
         history: [],
         historyIndex: -1,
         answerVisible: false,
+        spokenAnswer: "",
         chartIndex: 0,
         drawBags: new Map(),
         lastDraws: new Map(),
@@ -96,7 +97,7 @@
       function speakAnswerAudio() {
         if (!state.answerVisible) return;
         stopSpeech();
-        voice.play(answerReading.textContent.trim(), speakAnswerButton, state);
+        voice.play(state.spokenAnswer, speakAnswerButton, state);
       }
 
       function updateSelectionStatus() {
@@ -178,22 +179,6 @@
         "nut", "bucket", "button"
       ]);
 
-      const timeOptions = [
-        { minutes: 1, reading: "いっぷん" },
-        { minutes: 2, reading: "にふん" },
-        { minutes: 3, reading: "さんぷん" },
-        { minutes: 4, reading: "よんぷん" },
-        { minutes: 5, reading: "ごふん" },
-        { minutes: 6, reading: "ろっぷん" },
-        { minutes: 7, reading: "ななふん" },
-        { minutes: 8, reading: "はっぷん" },
-        { minutes: 9, reading: "きゅうふん" },
-        { minutes: 10, reading: "じゅっぷん" },
-        { minutes: 15, reading: "じゅうごふん" },
-        { minutes: 20, reading: "にじゅっぷん" },
-        { minutes: 30, reading: "さんじゅっぷん" }
-      ];
-
       function selectedItems(filter = () => true) {
         return [...state.selectedCounters].flatMap((counter) =>
           counterData[counter].items
@@ -208,13 +193,7 @@
       }
 
       function setNextTime(question) {
-        const option = drawBalanced(
-          `time:${state.mode}`,
-          timeOptions,
-          (candidate) => String(candidate.minutes)
-        );
-        question.minutes = option.minutes;
-        question.minuteReading = option.reading;
+        question.minutes = drawBalanced(`time:${state.mode}`, timeOptions);
       }
 
       function numberCandidates() {
@@ -359,7 +338,7 @@
         phrases.forEach((phrase, index) => {
           const unit = document.createElement("span");
           unit.className = "phrase-unit";
-          unit.textContent = phrase;
+          unit.append(phrase);
           fragment.append(unit);
           if (index < phrases.length - 1) fragment.append(document.createTextNode(" "));
         });
@@ -381,12 +360,12 @@
         return ["あと", "どのぐらい？"];
       }
 
-      function confirmationAnswerPhrases(question, reading) {
+      function answerPhrases(question, reading) {
         switch (question.confirmationType) {
           case "remaining-count":
-            return ["あと", `${reading}です。`];
+            return ["あと", reading, "です。"];
           case "remaining-time":
-            return ["あと", question.minuteReading, "ぐらいです。"];
+            return ["あと", reading, "ぐらいです。"];
           case "remaining-little":
             return ["あと", "すこしです。"];
           case "put-check":
@@ -394,8 +373,48 @@
           case "finish-check":
             return question.completed ? ["はい、", "おわりました。"] : ["いいえ、", "まだです。"];
           default:
-            return [];
+            return state.mode === "roleplay" ? [reading, `${question.item.verb}。`] : [reading];
         }
+      }
+
+      function renderAnswer(question) {
+        const kind = question.confirmationType;
+        // A yes/no question can carry an unrelated placeholder item.
+        const choices = kind === "remaining-time" ? readingsFor("fun", question.minutes)
+          : !kind || kind === "remaining-count" ? readingsFor(question.counter, question.number)
+          : [];
+        const sentence = reading => answerPhrases(question, reading).join(" ");
+        state.spokenAnswer = sentence(choices[0]);
+        answerReading.classList.toggle("has-variants", choices.length > 1);
+        answerReading.classList.toggle("three-variants", choices.length === 3);
+        if (choices.length < 2) {
+          setPhraseLine(answerReading, answerPhrases(question, choices[0]));
+          return;
+        }
+
+        // Only the count varies. Keep the shared words visible once and never
+        // pass the combined text of all the buttons to speech or clip lookup.
+        const group = document.createElement("span");
+        group.className = "reading-choices";
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-label", "よみかた");
+        choices.forEach((reading, index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "reading-choice";
+          button.textContent = reading;
+          button.setAttribute("aria-pressed", String(index === 0));
+          button.addEventListener("click", () => {
+            if (!state.answerVisible) return;
+            for (const other of group.children) {
+              other.setAttribute("aria-pressed", String(other === button));
+            }
+            state.spokenAnswer = sentence(reading);
+            if (voice.available()) speakAnswerAudio();
+          });
+          group.append(button);
+        });
+        setPhraseLine(answerReading, answerPhrases(question, group));
       }
 
       function renderConfirmationScene(question) {
@@ -431,7 +450,6 @@
         stopSpeech();
         const question = state.history[state.historyIndex];
         const data = counterData[question.counter];
-        const reading = data.readings[question.number - 1];
         const isRoleplay = state.mode === "roleplay";
         const isConfirmation = state.mode === "confirmation";
         const isRemainingOnly = state.mode === "remaining";
@@ -470,14 +488,7 @@
           else showItems(question.item, question.number);
         }
 
-        answerReading.replaceChildren();
-        if (isConfirmationStyle) {
-          setPhraseLine(answerReading, confirmationAnswerPhrases(question, reading));
-        } else if (isRoleplay) {
-          setPhraseLine(answerReading, [reading, `${question.item.verb}。`]);
-        } else {
-          setPhraseLine(answerReading, [reading]);
-        }
+        renderAnswer(question);
         state.answerVisible = false;
         answerPanel.classList.add("hidden-answer");
         answerButton.textContent = "こたえを みる";
@@ -563,8 +574,10 @@
         document.getElementById("reading-body").innerHTML = rows.map((indices) =>
           `<tr>${indices.map((index) => `<th scope="col">${index + 1}</th>`).join("")}</tr>` +
           `<tr>${indices.map((index) => {
-            const reading = data.readings[index];
-            return `<td><button class="reading-button" data-reading="${reading}" type="button" aria-label="${reading}を きく"${voice.available() ? "" : " disabled"}><span>${reading}</span><span class="speaker-mark" aria-hidden="true">▶</span></button></td>`;
+            const buttons = readingsFor(key, index + 1).map(reading =>
+              `<button class="reading-button" data-reading="${reading}" type="button" aria-label="${reading}を きく"${voice.available() ? "" : " disabled"}><span>${reading}</span><span class="speaker-mark" aria-hidden="true">▶</span></button>`
+            );
+            return `<td><div class="chart-readings">${buttons.join("")}</div></td>`;
           }).join("")}</tr>`
         ).join("");
       }
@@ -680,6 +693,7 @@
       document.addEventListener("keydown", (event) => {
         if (quiz.classList.contains("active")) {
           if (event.code === "Space" || event.code === "Enter") {
+            if (event.target.closest?.(".reading-choice, .speech-action")) return;
             event.preventDefault();
             toggleAnswer();
           } else if (event.code === "ArrowRight") {

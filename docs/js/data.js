@@ -20,6 +20,7 @@
         nin: {
           label: "〜にん", question: "なんにん",
           readings: ["ひとり", "ふたり", "さんにん", "よにん", "ごにん", "ろくにん", "しちにん", "はちにん", "きゅうにん", "じゅうにん"],
+          alternatives: { 7: ["ななにん"], 9: ["くにん"] },
           items: [
             { key: "man", name: "おとこのひと", verb: "います", category: "basic", jobTags: ["common"] },
             { key: "woman", name: "おんなのひと", verb: "います", category: "basic", jobTags: ["common"] },
@@ -30,6 +31,7 @@
         hon: {
           label: "〜ほん", question: "なんぼん",
           readings: ["いっぽん", "にほん", "さんぼん", "よんほん", "ごほん", "ろっぽん", "ななほん", "はっぽん", "きゅうほん", "じゅっぽん"],
+          alternatives: { 7: ["しちほん"], 8: ["はちほん"], 10: ["じっぽん"] },
           items: [
             { key: "pencil", name: "えんぴつ", verb: "あります", category: "basic", jobTags: ["common"] },
             { key: "pen", name: "ぺん", verb: "あります", category: "basic", jobTags: ["common"] },
@@ -44,6 +46,7 @@
         mai: {
           label: "〜まい", question: "なんまい",
           readings: ["いちまい", "にまい", "さんまい", "よんまい", "ごまい", "ろくまい", "ななまい", "はちまい", "きゅうまい", "じゅうまい"],
+          alternatives: { 7: ["しちまい"] },
           items: [
             { key: "paper", name: "かみ", verb: "あります", category: "basic", jobTags: ["common"] },
             { key: "towel", name: "たおる", verb: "あります", category: "life", jobTags: ["common", "care", "food"] },
@@ -57,6 +60,7 @@
         hiki: {
           label: "〜ひき", question: "なんびき",
           readings: ["いっぴき", "にひき", "さんびき", "よんひき", "ごひき", "ろっぴき", "ななひき", "はっぴき", "きゅうひき", "じゅっぴき"],
+          alternatives: { 7: ["しちひき"], 8: ["はちひき"], 10: ["じっぴき"] },
           items: [
             { key: "dog", name: "いぬ", verb: "います", category: "basic", jobTags: ["common"] },
             { key: "cat", name: "ねこ", verb: "います", category: "basic", jobTags: ["common"] },
@@ -69,6 +73,7 @@
         wa: {
           label: "〜わ", question: "なんわ",
           readings: ["いちわ", "にわ", "さんば", "よんわ", "ごわ", "ろっぱ", "ななわ", "はっぱ", "きゅうわ", "じゅっぱ"],
+          alternatives: { 3: ["さんわ"], 6: ["ろくわ"], 7: ["しちわ"], 8: ["はちわ"], 10: ["じゅうわ", "じっぱ"] },
           items: [
             { key: "bird", name: "とり", verb: "います", category: "basic", jobTags: ["common"] },
             { key: "chicken", name: "にわとり", verb: "います", category: "life", jobTags: ["common", "food"] },
@@ -81,6 +86,7 @@
         dai: {
           label: "〜だい", question: "なんだい",
           readings: ["いちだい", "にだい", "さんだい", "よんだい", "ごだい", "ろくだい", "ななだい", "はちだい", "きゅうだい", "じゅうだい"],
+          alternatives: { 7: ["しちだい"] },
           items: [
             { key: "car", name: "くるま", verb: "あります", category: "life", jobTags: ["common"] },
             { key: "bicycle", name: "じてんしゃ", verb: "あります", category: "life", jobTags: ["common"] },
@@ -96,6 +102,7 @@
         satsu: {
           label: "〜さつ", question: "なんさつ",
           readings: ["いっさつ", "にさつ", "さんさつ", "よんさつ", "ごさつ", "ろくさつ", "ななさつ", "はっさつ", "きゅうさつ", "じゅっさつ"],
+          alternatives: { 7: ["しちさつ"], 8: ["はちさつ"], 10: ["じっさつ"] },
           items: [
             { key: "book", name: "ほん", verb: "あります", category: "basic", jobTags: ["common"] },
             { key: "notebook", name: "のーと", verb: "あります", category: "basic", jobTags: ["common"] },
@@ -108,6 +115,7 @@
         ko: {
           label: "〜こ", question: "なんこ",
           readings: ["いっこ", "にこ", "さんこ", "よんこ", "ごこ", "ろっこ", "ななこ", "はっこ", "きゅうこ", "じゅっこ"],
+          alternatives: { 7: ["しちこ"], 8: ["はちこ"], 10: ["じっこ"] },
           items: [
             { key: "egg", name: "たまご", verb: "あります", category: "life", jobTags: ["common", "food"], acceptedCounters: ["ko", "tsu"] },
             { key: "helmet", name: "へるめっと", verb: "あります", category: "work", jobTags: ["common", "construction", "welding", "manufacturing"] },
@@ -120,11 +128,26 @@
         fun: {
           label: "〜ふん", question: "なんぷん",
           readings: ["いっぷん", "にふん", "さんぷん", "よんぷん", "ごふん", "ろっぷん", "ななふん", "はっぷん", "きゅうふん", "じゅっぷん"],
+          alternatives: { 4: ["よんふん"], 8: ["はちふん"], 10: ["じっぷん"] },
           items: [
             { key: "work-time", name: "さぎょうじかん", verb: "です", category: "work", jobTags: ["common", "construction", "welding", "manufacturing", "food", "sewing", "care"], display: "minutes", questionSubject: "さぎょうじかんは" }
           ]
         }
-      }
+      };
 
-  window.CounterTrainingData = Object.freeze({ counterData });
+  // Use the same ordering in the chart, spoken examples and remaining-time prompts.
+  const longerMinutes = {
+    15: ["じゅうごふん"],
+    20: ["にじゅっぷん", "にじっぷん"],
+    30: ["さんじゅっぷん", "さんじっぷん"]
+  };
+
+  function readingsFor(counter, number) {
+    if (counter === "fun" && number > 10) return longerMinutes[number];
+    const data = counterData[counter];
+    return [data.readings[number - 1], ...(data.alternatives?.[number] || [])];
+  }
+
+  const timeOptions = [...counterData.fun.readings.map((_, i) => i + 1), ...Object.keys(longerMinutes).map(Number)];
+  window.CounterTrainingData = Object.freeze({ counterData, readingsFor, timeOptions });
 })();
