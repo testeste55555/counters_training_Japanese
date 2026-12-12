@@ -23,9 +23,9 @@
         manualCompact: false
       };
 
-      const speechSupported = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
-      let japaneseVoice = null;
-      let activeSpeechButton = null;
+      const { picture, timer } = window.CounterArt;
+      const voice = window.CounterVoice;
+      let autoQuestionTimer;
 
       const home = document.getElementById("home");
       const quiz = document.getElementById("quiz");
@@ -41,12 +41,10 @@
       const quizTitle = document.getElementById("quiz-title");
       const answerPanel = document.getElementById("answer-panel");
       const answerReading = document.getElementById("answer-reading");
-      const answerSentence = document.getElementById("answer-sentence");
       const answerButton = document.getElementById("answer");
       const previousButton = document.getElementById("previous");
       const roleQuestion = document.getElementById("role-question");
       const questionSentence = document.getElementById("question-sentence");
-      const questionPanel = document.querySelector(".question-panel");
       const roleLabel = document.querySelector(".role-label");
       const answerLabel = document.querySelector(".answer-label");
       const speakQuestionButton = document.getElementById("speak-question");
@@ -54,7 +52,6 @@
       const autoplayButton = document.getElementById("autoplay-button");
       const speechVolume = document.getElementById("speech-volume");
       const volumeValue = document.getElementById("volume-value");
-      const speechStatus = document.getElementById("speech-status");
       const displaySizeButton = document.getElementById("display-size-button");
       const displaySizeIcon = document.getElementById("display-size-icon");
       const displaySizeLabel = document.getElementById("display-size-label");
@@ -78,75 +75,28 @@
         resetRandomizer(state);
       }
 
-      function clearSpeakingState() {
-        if (activeSpeechButton) activeSpeechButton.classList.remove("speaking");
-        activeSpeechButton = null;
-      }
-
       function stopSpeech() {
-        if (speechSupported) window.speechSynthesis.cancel();
-        clearSpeakingState();
-      }
-
-      function loadJapaneseVoice() {
-        if (!speechSupported) return;
-        const voices = window.speechSynthesis.getVoices();
-        const japaneseVoices = voices.filter((voice) => /^ja(?:-|_)/i.test(voice.lang));
-        japaneseVoice = japaneseVoices.find((voice) =>
-          /natural|premium|google|microsoft/i.test(voice.name)
-        ) || japaneseVoices[0] || null;
-      }
-
-      function speakText(text, button) {
-        if (!speechSupported || !text) return;
-        stopSpeech();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = "ja-JP";
-        utterance.rate = state.speechRate;
-        utterance.volume = state.speechVolume;
-        utterance.pitch = 1;
-        if (japaneseVoice) utterance.voice = japaneseVoice;
-        utterance.onstart = () => {
-          activeSpeechButton = button || null;
-          activeSpeechButton?.classList.add("speaking");
-        };
-        utterance.onend = clearSpeakingState;
-        utterance.onerror = (event) => {
-          clearSpeakingState();
-          if (event.error !== "canceled" && event.error !== "interrupted") {
-            speechStatus.textContent = "おんせいを さいせいできませんでした。";
-          }
-        };
-        speechStatus.textContent = "";
-        window.speechSynthesis.speak(utterance);
+        window.clearTimeout(autoQuestionTimer);
+        voice.stop();
       }
 
       function speakQuestionAudio() {
-        if (state.mode !== "roleplay" && state.mode !== "confirmation" && state.mode !== "remaining") return;
-        speakText(questionSentence.textContent.trim(), speakQuestionButton);
+        if (!roleQuestion.classList.contains("active")) return;
+        stopSpeech();
+        const question = state.history[state.historyIndex];
+        const displayed = questionSentence.textContent.trim();
+        // Keep the displayed kana for recording lookup. Use standard orthography
+        // for the topic particle and question intonation in synthesized questions.
+        const spoken = state.mode === "roleplay"
+          ? question.item.name + "は、" + counterData[question.counter].question + question.item.verb + "か？"
+          : displayed;
+        voice.play(displayed, speakQuestionButton, state, spoken);
       }
 
       function speakAnswerAudio() {
         if (!state.answerVisible) return;
-        const spokenAnswer = state.mode === "confirmation" || state.mode === "remaining"
-          ? answerReading.textContent.trim()
-          : answerSentence.textContent.trim();
-        speakText(spokenAnswer, speakAnswerButton);
-      }
-
-      function configureSpeech() {
-        if (!speechSupported) {
-          speechStatus.textContent = "この ぶらうざでは おんせいを つかえません。";
-          document.querySelectorAll("[data-speech-rate], #autoplay-button, #speech-volume, #speak-question, #speak-answer")
-            .forEach((control) => { control.disabled = true; });
-          return;
-        }
-        loadJapaneseVoice();
-        if (typeof window.speechSynthesis.addEventListener === "function") {
-          window.speechSynthesis.addEventListener("voiceschanged", loadJapaneseVoice);
-        } else {
-          window.speechSynthesis.onvoiceschanged = loadJapaneseVoice;
-        }
+        stopSpeech();
+        voice.play(answerReading.textContent.trim(), speakAnswerButton, state);
       }
 
       function updateSelectionStatus() {
@@ -384,12 +334,24 @@
         );
       }
 
-      function objectMarkup(item, index) {
-        if (item.draw) {
-          return `<span class="object" style="--i:${index}" aria-hidden="true"><span class="draw-${item.draw}"><i></i><b></b></span></span>`;
-        }
-        const glyph = item.glyphs[index % item.glyphs.length];
-        return `<span class="object emoji" style="--i:${index}" aria-hidden="true">${glyph}</span>`;
+      function objectMarkup(item) {
+        return `<span class="object" aria-hidden="true">${picture(item.key)}</span>`;
+      }
+
+      function showItems(item, number) {
+        objects.className = "objects";
+        objects.style.setProperty("--cols", String(Math.min(number, 5)));
+        objects.style.setProperty("--rows", String(Math.ceil(number / 5)));
+        objects.innerHTML = objectMarkup(item).repeat(number);
+        objects.setAttribute("aria-label", `${item.name}が ${number}`);
+      }
+
+      function showTime(minutes) {
+        objects.className = "objects minute-objects";
+        objects.innerHTML = `<div class="duration" aria-hidden="true">
+          ${timer(minutes)}<span class="minutes">${minutes}<small>分</small></span>
+        </div>`;
+        objects.setAttribute("aria-label", `${minutes}分`);
       }
 
       function setPhraseLine(container, phrases) {
@@ -407,11 +369,11 @@
       function confirmationQuestionPhrases(question) {
         switch (question.confirmationType) {
           case "put-check":
-            return [`${question.item.name}を`, "はこに", "いれた？"]; 
+            return [`${question.item.name}を`, "はこに", "いれた？"];
           case "finish-check":
-            return ["さぎょう", "おわった？"]; 
+            return ["さぎょう", "おわった？"];
           default:
-            return ["あと", "どのくらい？"]; 
+            return ["あと", "どのくらい？"];
         }
       }
 
@@ -424,111 +386,45 @@
           case "remaining-count":
             return ["あと", `${reading}です。`];
           case "remaining-time":
-            return ["あと", question.minuteReading, "ぐらいです。"]; 
+            return ["あと", question.minuteReading, "ぐらいです。"];
           case "remaining-little":
-            return ["あと", "すこしです。"]; 
+            return ["あと", "すこしです。"];
           case "put-check":
-            return question.completed ? ["はい、", "いれました。"] : ["いいえ、", "まだです。"]; 
+            return question.completed ? ["はい、", "いれました。"] : ["いいえ、", "まだです。"];
           case "finish-check":
-            return question.completed ? ["はい、", "おわりました。"] : ["いいえ、", "まだです。"]; 
+            return question.completed ? ["はい、", "おわりました。"] : ["いいえ、", "まだです。"];
           default:
             return [];
         }
       }
 
-      function miniObjectsMarkup(item, count) {
-        return Array.from({ length: count }, (_, index) => objectMarkup(item, index)).join("");
-      }
-
       function renderConfirmationScene(question) {
-        objects.classList.add("confirm-objects");
-        objects.classList.remove("minute-objects");
         const type = question.confirmationType;
+        if (type === "remaining-count") return showItems(question.item, question.number);
+        if (type === "remaining-time") return showTime(question.minutes);
 
-        if (type === "remaining-count") {
-          objects.innerHTML = `
-            <div class="confirmation-scene count-scene">
-              <section class="remaining-count-card" aria-label="${question.item.name}の のこり">
-                <span class="remaining-item-label">${question.item.name}</span>
-                <div class="remaining-count-items" style="--count-cols:${Math.min(question.number, 5)}">${miniObjectsMarkup(question.item, question.number)}</div>
-              </section>
-            </div>`;
-          objects.setAttribute("aria-label", `${question.item.name}が あと ${question.number}`);
-          return;
-        }
-
-        if (type === "remaining-time" || type === "remaining-little") {
-          const isTime = type === "remaining-time";
-          objects.innerHTML = `
-            <div class="confirmation-scene timer-scene">
-              ${isTime
-                ? `<div class="time-only-card" aria-label="${question.minuteReading}">
-                    <div class="time-value"><span class="time-number">${question.minutes}</span><span class="time-unit">${question.minuteReading}</span></div>
-                  </div>`
-                : `<div class="little-only-card" aria-label="さぎょうが もうすぐ おわります">
-                    <div class="little-progress" aria-hidden="true">
-                      <span class="filled"></span><span class="filled"></span><span class="filled"></span><span class="filled"></span><span></span>
-                    </div>
-                    <div class="little-finish-mark" aria-hidden="true">もうすぐ　✓</div>
-                  </div>`}
-            </div>`;
-          objects.setAttribute("aria-label", isTime ? `あと ${question.minutes}ふん` : "あと すこし");
-          return;
-        }
-
+        objects.className = "objects confirm-objects";
         if (type === "put-check") {
-          const pendingObjects = question.completed ? "" : miniObjectsMarkup(question.item, 3);
-          objects.innerHTML = `
-            <div class="confirmation-scene packing-scene">
-              <div class="scene-worker" aria-hidden="true">👷</div>
-              <div class="packing-board">
-                <div class="packing-source" aria-hidden="true">${pendingObjects}</div>
-                <span class="scene-arrow" aria-hidden="true">→</span>
-                <div class="packing-box" aria-hidden="true">📦<span class="status-mark${question.completed ? "" : " pending"}">${question.completed ? "✓" : "…"}</span></div>
-              </div>
-            </div>`;
-          objects.setAttribute("aria-label", question.completed ? `${question.item.name}を はこに いれました` : `${question.item.name}は まだ はこの そとです`);
+          const packed = question.completed;
+          objects.innerHTML = `<div class="packing" aria-hidden="true">
+            <span class="source">${packed ? "" : picture(question.item.key)}</span>
+            <span class="arrow">→</span>
+            <span class="parcel">${picture("box")}<b class="${packed ? "done" : "waiting"}">${packed ? "✓" : "…"}</b></span>
+          </div>`;
+          objects.setAttribute("aria-label", question.item.name + (packed ? "を はこに いれました" : "は まだ はこの そとです"));
           return;
         }
 
-        const completedCount = question.completed ? 5 : 3;
-        const products = Array.from({ length: 5 }, (_, index) => `
-          <span class="finish-unit ${index < completedCount ? "finished" : "unfinished"}">
-            <span class="finish-unit-body"></span>
-          </span>`).join("");
-        objects.innerHTML = `
-          <div class="confirmation-scene finish-scene ${question.completed ? "is-finished" : "is-working"}">
-            <div class="finish-worker" aria-hidden="true">
-              <span class="finish-worker-helmet"></span>
-              <span class="finish-worker-head"></span>
-              <span class="finish-worker-body"></span>
-              <span class="finish-worker-arm arm-back"></span>
-              <span class="finish-worker-arm arm-work"></span>
-              <span class="finish-worker-leg leg-back"></span>
-              <span class="finish-worker-leg leg-front"></span>
-              <span class="finish-hand-tool"></span>
-              <span class="finish-motion motion-one"></span>
-              <span class="finish-motion motion-two"></span>
-            </div>
-            <div class="finish-workboard" aria-hidden="true">
-              <div class="finish-products">${products}</div>
-              <div class="finish-board-lower">
-                <div class="finish-materials">
-                  ${question.completed ? "" : `
-                    <span class="finish-material"><i></i><i></i></span>
-                    <span class="finish-material"><i></i><i></i></span>`}
-                </div>
-                <div class="finish-tool-rack"><span class="finish-rack-tool"></span></div>
-                <div class="finish-progress-number"><strong>${completedCount}</strong><span>/5</span></div>
-              </div>
-            </div>
-          </div>`;
-        objects.setAttribute(
-          "aria-label",
-          question.completed
-            ? "さぎょういんが どうぐを おき、5この かんせいひんを かくにんしています。ざいりょうは のこっていません"
-            : "さぎょういんが どうぐを もって さぎょうしています。3こが かんせいし、2この ざいりょうが のこっています"
-        );
+        const little = type === "remaining-little";
+        const finished = little ? 4 : question.completed ? 5 : 3;
+        objects.innerHTML = `<div class="progress" aria-hidden="true">
+          ${picture("worker")}
+          <div class="tasks">${Array.from({ length: 5 }, (_, i) =>
+            i < finished ? '<span class="done">✓</span>' : '<span class="waiting"></span>'
+          ).join("")}</div>
+          <strong>${little ? "もうすぐ" : finished + " / 5"}</strong>
+        </div>`;
+        objects.setAttribute("aria-label", little ? "さぎょうが もうすぐ おわります" : `5この うち ${finished}こ おわりました`);
       }
 
       function renderQuestion() {
@@ -541,12 +437,14 @@
         const isRemainingOnly = state.mode === "remaining";
         const isConfirmationStyle = isConfirmation || isRemainingOnly;
         const isDialogue = isRoleplay || isConfirmationStyle;
-        const counterHint = state.selectedCounters.size === 1 ? data.label : "えらんだ じょすうし";
-
-        const showDialogueItem = isConfirmationStyle &&
-          (question.confirmationType === "remaining-count" || question.confirmationType === "put-check");
-        itemName.textContent = isRoleplay || showDialogueItem ? question.item.name : "";
-        modeTag.textContent = isRemainingOnly ? "あと" : isConfirmation ? "かくにん" : counterHint;
+        const kind = question.confirmationType;
+        const workScene = kind === "remaining-time" || kind === "remaining-little" || kind === "finish-check";
+        itemName.textContent = workScene ? (kind === "remaining-time" ? "さぎょうじかん" : "さぎょう") : question.item.name;
+        // For questions already naming the object, show the noun once in the question itself.
+        itemName.parentElement.hidden = isRoleplay || kind === "put-check" || kind === "finish-check";
+        modeTag.hidden = isDialogue || state.selectedCounters.size !== 1;
+        modeTag.textContent = modeTag.hidden ? "" : data.label;
+        roleQuestion.classList.toggle("with-noun", isRoleplay || kind === "put-check");
         quizTitle.textContent = isRemainingOnly
           ? "あと　どのぐらい？　の れんしゅう"
           : isConfirmation
@@ -556,10 +454,7 @@
             : "じょすうし ふらっしゅ";
         roleLabel.textContent = isConfirmationStyle ? "A" : "しつもん";
         answerLabel.textContent = isConfirmationStyle ? "B" : "こたえ";
-        quiz.classList.toggle("roleplay", isDialogue);
         quiz.classList.toggle("confirmation", isConfirmationStyle);
-        quiz.classList.toggle("remaining-only", isRemainingOnly);
-        questionPanel.classList.toggle("roleplay-panel", isDialogue);
         roleQuestion.classList.toggle("active", isDialogue);
 
         if (isConfirmationStyle) {
@@ -571,23 +466,8 @@
             data.question,
             `${question.item.verb}か。`
           ]);
-          const isMinuteDisplay = question.item.display === "minutes";
-          objects.classList.remove("confirm-objects");
-          objects.classList.toggle("minute-objects", isMinuteDisplay);
-          objects.style.setProperty("--cols", String(isMinuteDisplay ? 1 : Math.min(question.number, 5)));
-          objects.innerHTML = isMinuteDisplay
-            ? `<div class="minute-practice-card" aria-hidden="true">
-                <span class="minute-stopwatch"><i></i></span>
-                <span class="minute-practice-number">${question.number}</span>
-                <span class="minute-ticks">${Array.from({ length: 10 }, () => "<i></i>").join("")}</span>
-              </div>`
-            : Array.from({ length: question.number }, (_, index) => objectMarkup(question.item, index)).join("");
-          objects.setAttribute(
-            "aria-label",
-            isMinuteDisplay
-              ? `${question.number}の じかん`
-              : isRoleplay ? `${question.item.name}が ${question.number}` : "かずえる もの"
-          );
+          if (question.item.display === "minutes") showTime(question.number);
+          else showItems(question.item, question.number);
         }
 
         answerReading.replaceChildren();
@@ -596,32 +476,17 @@
         } else if (isRoleplay) {
           setPhraseLine(answerReading, [reading, `${question.item.verb}。`]);
         } else {
-          const itemPart = document.createElement("span");
-          const countPart = document.createElement("span");
-          itemPart.className = "answer-item phrase-unit";
-          countPart.className = "answer-count phrase-unit";
-          itemPart.textContent = question.item.name;
-          countPart.textContent = reading;
-          answerReading.append(itemPart, countPart);
-        }
-        if (isConfirmationStyle) {
-          answerSentence.replaceChildren();
-        } else {
-          setPhraseLine(answerSentence, [
-            question.item.answerSubject || `${question.item.name}が`,
-            reading,
-            `${question.item.verb}。`
-          ]);
+          setPhraseLine(answerReading, [reading]);
         }
         state.answerVisible = false;
         answerPanel.classList.add("hidden-answer");
         answerButton.textContent = "こたえを みる";
-        speakQuestionButton.disabled = !speechSupported;
+        speakQuestionButton.disabled = !voice.available();
         speakAnswerButton.disabled = true;
         previousButton.disabled = state.historyIndex === 0;
 
-        if (state.autoSpeech && isDialogue && speechSupported) {
-          window.setTimeout(() => {
+        if (state.autoSpeech && isDialogue && voice.available()) {
+          autoQuestionTimer = window.setTimeout(() => {
             if (quiz.classList.contains("active") && state.history[state.historyIndex] === question) {
               speakQuestionAudio();
             }
@@ -668,13 +533,12 @@
       }
 
       function toggleAnswer() {
+        stopSpeech();
         state.answerVisible = !state.answerVisible;
         answerPanel.classList.toggle("hidden-answer", !state.answerVisible);
         answerButton.textContent = state.answerVisible ? "こたえを かくす" : "こたえを みる";
-        speakAnswerButton.disabled = !state.answerVisible || !speechSupported;
-        if (!state.answerVisible) {
-          stopSpeech();
-        } else if (state.autoSpeech && speechSupported) {
+        speakAnswerButton.disabled = !state.answerVisible || !voice.available();
+        if (state.answerVisible && state.autoSpeech && voice.available()) {
           speakAnswerAudio();
         }
       }
@@ -700,7 +564,7 @@
           `<tr>${indices.map((index) => `<th scope="col">${index + 1}</th>`).join("")}</tr>` +
           `<tr>${indices.map((index) => {
             const reading = data.readings[index];
-            return `<td><button class="reading-button" data-reading="${reading}" type="button" aria-label="${reading}を きく"${speechSupported ? "" : " disabled"}><span>${reading}</span><span class="speaker-mark" aria-hidden="true">🔊</span></button></td>`;
+            return `<td><button class="reading-button" data-reading="${reading}" type="button" aria-label="${reading}を きく"${voice.available() ? "" : " disabled"}><span>${reading}</span><span class="speaker-mark" aria-hidden="true">▶</span></button></td>`;
           }).join("")}</tr>`
         ).join("");
       }
@@ -810,7 +674,7 @@
       document.getElementById("reading-body").addEventListener("click", (event) => {
         const button = event.target.closest("button[data-reading]");
         if (!button) return;
-        speakText(button.dataset.reading, button);
+        voice.play(button.dataset.reading, button, state);
       });
 
       document.addEventListener("keydown", (event) => {
@@ -840,7 +704,7 @@
         }
       });
 
-      configureSpeech();
+      voice.configure(state);
       syncQuizDensity();
       window.addEventListener("resize", syncQuizDensity);
       window.visualViewport?.addEventListener("resize", syncQuizDensity);
