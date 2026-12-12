@@ -13,6 +13,7 @@
         historyIndex: -1,
         answerVisible: false,
         spokenAnswer: "",
+        answerSpeech: "",
         chartIndex: 0,
         drawBags: new Map(),
         lastDraws: new Map(),
@@ -81,23 +82,32 @@
         voice.stop();
       }
 
+      // Spelling for speech is separate from the learner's kana and recording keys.
+      // In particular, 何人, 何羽, 何匹 and 何分 can be misread by Japanese voices.
+      const questionWords = { mai: "何枚", dai: "何台", satsu: "何冊", ko: "何個" };
+      function questionSpeech(question, displayed) {
+        const { item, counter, confirmationType } = question;
+        const noun = item.spokenName || item.name;
+        if (confirmationType === "put-check") return noun + "を箱に入れた？";
+        if (confirmationType === "finish-check") return "作業、終わった？";
+        if (confirmationType) return displayed.replace(/\s+/gu, "");
+        const howMany = questionWords[counter] || counterData[counter].question;
+        return noun + "は" + howMany + item.verb + "か？";
+      }
+
       function speakQuestionAudio() {
         if (!roleQuestion.classList.contains("active")) return;
         stopSpeech();
         const question = state.history[state.historyIndex];
         const displayed = questionSentence.textContent.trim();
-        // Keep the displayed kana for recording lookup. Use standard orthography
-        // for the topic particle and question intonation in synthesized questions.
-        const spoken = state.mode === "roleplay"
-          ? question.item.name + "は、" + counterData[question.counter].question + question.item.verb + "か？"
-          : displayed;
+        const spoken = questionSpeech(question, displayed);
         voice.play(displayed, speakQuestionButton, state, spoken);
       }
 
       function speakAnswerAudio() {
         if (!state.answerVisible) return;
         stopSpeech();
-        voice.play(state.spokenAnswer, speakAnswerButton, state);
+        voice.play(state.spokenAnswer, speakAnswerButton, state, state.answerSpeech);
       }
 
       function updateSelectionStatus() {
@@ -377,14 +387,29 @@
         }
       }
 
+      // Keep every selectable variant literal. For unambiguous counts give the
+      // engine a numerical expression (e.g. 2枚), not an unsegmented kana string.
+      function countSpeech(counter, number, reading) {
+        const units = { mai: "枚", dai: "台", satsu: "冊", ko: "個", hon: "本", hiki: "匹" };
+        if (!units[counter] || readingsFor(counter, number).length !== 1) return reading;
+        return number + units[counter];
+      }
+
       function renderAnswer(question) {
         const kind = question.confirmationType;
         // A yes/no question can carry an unrelated placeholder item.
         const choices = kind === "remaining-time" ? readingsFor("fun", question.minutes)
           : !kind || kind === "remaining-count" ? readingsFor(question.counter, question.number)
           : [];
-        const sentence = reading => answerPhrases(question, reading).join(" ");
-        state.spokenAnswer = sentence(choices[0]);
+        function selectReading(reading) {
+          const phrases = answerPhrases(question, reading);
+          state.spokenAnswer = phrases.join(" ");
+          const count = kind === "remaining-time" ? reading
+            : reading && countSpeech(question.counter, question.number, reading);
+          state.answerSpeech = phrases.map(part => part === reading ? count : part).join("")
+            .replace("すこし", "少し").replace("いれました", "入れました").replace("おわりました", "終わりました");
+        }
+        selectReading(choices[0]);
         answerReading.classList.toggle("has-variants", choices.length > 1);
         answerReading.classList.toggle("three-variants", choices.length === 3);
         if (choices.length < 2) {
@@ -409,7 +434,7 @@
             for (const other of group.children) {
               other.setAttribute("aria-pressed", String(other === button));
             }
-            state.spokenAnswer = sentence(reading);
+            selectReading(reading);
             if (voice.available()) speakAnswerAudio();
           });
           group.append(button);
@@ -575,7 +600,7 @@
           `<tr>${indices.map((index) => `<th scope="col">${index + 1}</th>`).join("")}</tr>` +
           `<tr>${indices.map((index) => {
             const buttons = readingsFor(key, index + 1).map(reading =>
-              `<button class="reading-button" data-reading="${reading}" type="button" aria-label="${reading}を きく"${voice.available() ? "" : " disabled"}><span>${reading}</span><span class="speaker-mark" aria-hidden="true">▶</span></button>`
+              `<button class="reading-button" data-reading="${reading}" data-number="${index + 1}" type="button" aria-label="${reading}を きく"${voice.available() ? "" : " disabled"}><span>${reading}</span><span class="speaker-mark" aria-hidden="true">▶</span></button>`
             );
             return `<td><div class="chart-readings">${buttons.join("")}</div></td>`;
           }).join("")}</tr>`
@@ -687,7 +712,8 @@
       document.getElementById("reading-body").addEventListener("click", (event) => {
         const button = event.target.closest("button[data-reading]");
         if (!button) return;
-        voice.play(button.dataset.reading, button, state);
+        const { reading, number } = button.dataset;
+        voice.play(reading, button, state, countSpeech(counterKeys[state.chartIndex], Number(number), reading));
       });
 
       document.addEventListener("keydown", (event) => {

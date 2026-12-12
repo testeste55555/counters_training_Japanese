@@ -85,7 +85,7 @@
         return;
       }
       if (!canSpeak) return fail();
-      const utterance = new SpeechSynthesisUtterance(speechText.replace(/\s+/gu,"").replace(/か。$/, "か？"));
+      const utterance = new SpeechSynthesisUtterance(speechText.trim());
       const selected = choices.find(v => v.voiceURI === voice.value) || choices[0];
       if (selected) utterance.voice = selected;
       utterance.lang = "ja-JP";
@@ -104,10 +104,14 @@
     loadVoices();
     synth?.addEventListener?.("voiceschanged", loadVoices);
     voice.addEventListener("change", stop);
-    preview.addEventListener("click", () => play("じゅうまい あります。", preview, settings));
+    const questionPreview = document.getElementById("preview-question");
+    preview.addEventListener("click", () => play("じゅうまい あります。", preview, settings, "10枚あります。"));
+    questionPreview.addEventListener("click", () =>
+      play("ますくは なんまい ありますか。", questionPreview, settings, "マスクは何枚ありますか？"));
     function update() {
       count.textContent = recordings.size ? recordings.size + " 件" : "";
       status.textContent = canSpeak ? "" : "この ぶらうざでは ろくおんだけ つかえます。";
+      questionPreview.disabled = !canSpeak && !recordings.has(key("ますくはなんまいありますか"));
       preview.disabled = !canSpeak && !recordings.has(key("じゅうまいあります"));
     }
     clips.addEventListener("change", () => {

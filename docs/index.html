@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>じょすうし ふらっしゅ とれーにんぐ</title>
-  <link rel="stylesheet" href="./css/app.css?v=20261212-2">
+  <link rel="stylesheet" href="./css/app.css?v=20261212-3">
 </head>
 <body>
   <section id="home" class="screen active" aria-labelledby="app-title">
@@ -73,7 +73,11 @@
           <div class="speech-row">
             <label class="speech-row-label" for="voice">こえ</label>
             <select id="voice"><option value="">おまかせ</option></select>
-            <button class="speech-choice" id="preview" type="button">ためす</button>
+          </div>
+          <div class="speech-row">
+            <span class="speech-row-label">ためす</span>
+            <button class="speech-choice" id="preview-question" type="button">しつもん</button>
+            <button class="speech-choice" id="preview" type="button">こたえ</button>
           </div>
           <details class="recordings">
             <summary>先生の録音を使う</summary>
@@ -155,10 +159,10 @@
   </section>
 
   <div id="audio-error" role="status" hidden></div>
-  <script src="./js/data.js?v=20261212-2"></script>
-  <script src="./js/randomizer.js?v=20261212-2"></script>
-  <script src="./js/pictures.js?v=20261212-2"></script>
-  <script src="./js/voice.js?v=20261212-2"></script>
-  <script src="./js/app.js?v=20261212-2"></script>
+  <script src="./js/data.js?v=20261212-3"></script>
+  <script src="./js/randomizer.js?v=20261212-3"></script>
+  <script src="./js/pictures.js?v=20261212-3"></script>
+  <script src="./js/voice.js?v=20261212-3"></script>
+  <script src="./js/app.js?v=20261212-3"></script>
 </body>
 </html>
